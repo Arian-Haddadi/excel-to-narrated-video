@@ -1,55 +1,76 @@
-# excel-to-narrated-video
+# Excel to Narrated Video
 
-Agent skill for a human-run team workflow: **financial Excel → Persian PowerPoint (Grok) → narration script (Grok) → voiceover (ElevenLabs) → narrated video (PowerPoint export)**, for example an AGM video (فیلم مجمع).
+Turn a reviewed workbook into a presentation, a narrated script and a timed video. This skill helps a team keep track of sources, decisions and handoffs. It includes **English project templates** and the original **Persian annual general meeting (AGM) workflow**.
 
-Built for AGMs of companies listed on the Tehran Stock Exchange / Iran Fara Bourse. When invoked, the agent guides the user step by step, asks for company info (name, symbol, logo, agenda from the Codal invitation), and applies listed-company AGM content rules. People do each stage in the tool's own UI and approve it. The agent sets up the project folder, checks every number on the slides and in the script against the Excel, prepares TTS-ready text, and computes slide timings. A project can be handed off between team members.
+[Assistant instructions](SKILL.md) · [English project guide](assets/project-template-en/PROJECT.md) · [Persian project guide](assets/project-template/PROJECT.md) · [MIT license](LICENSE)
 
-## Install
+## What runs locally?
 
-**Any agent (Claude Code, Codex, Cursor, Gemini CLI, …)** with the [skills CLI](https://github.com/vercel-labs/skills):
+| Stage | Local tooling | Human decision |
+| --- | --- | --- |
+| Intake | Create a folder, review logs and a checklist | Approve scope and sources |
+| Workbook → slides | Compare extracted figures with workbook values | Confirm cells, units and reporting periods |
+| Slides → narration | Compare draft figures and prepare Persian speech text when applicable | Approve wording and pronunciation |
+| Audio → cues | Estimate sentence starts and slide advances from MP3s | Listen and adjust timing |
+| Export | Use the timing reports in PowerPoint | Watch the exported video and authorize release |
 
-```bash
-npx skills add Arian-Haddadi/excel-to-narrated-video
+People create the deck, record or generate the voice, and export the video. The scripts do not call external AI services. The original Persian guide includes prompts for Grok and instructions for ElevenLabs. You can use your own approved tools or a human narrator.
+
+## Quick start
+
+Use Python 3.10+ and a fresh environment. Run the commands below from the repository root. The project goes into a sibling directory so its contents stay outside the checkout.
+
+```sh
+git clone https://github.com/Arian-Haddadi/excel-to-narrated-video.git
+cd excel-to-narrated-video
+python -m pip install -r requirements.txt
+python scripts/new_project.py ../demo-report --name "Quarterly review" --year 2026 --language en
 ```
 
-**Manual:** copy this repository as a folder named `excel-to-narrated-video` into the agent's skills folder:
+Open `../demo-report/PROJECT.md`. Fill in the intake and record which workbook was approved. Existing project files are skipped. Use a fresh folder for a different language. Omit `--language en` for the original Persian template.
 
-| Agent | Folder |
-|---|---|
-| Claude Code | `~/.claude/skills/` |
-| Codex | `~/.codex/skills/` |
-| Others (Agent Skills standard) | `~/.agents/skills/` or `.agents/skills/` in a project |
+### 1. Check a draft
 
-```bash
-git clone https://github.com/Arian-Haddadi/excel-to-narrated-video ~/.claude/skills/excel-to-narrated-video
+For a small trial, create a workbook with **240** in cell A1 and a draft containing “The team processed 240 orders.” Save the files at the paths below. Change 240 to 987 in a separate draft to see a missing match.
+
+```sh
+python scripts/check_numbers.py ../demo-report/1-excel/approved.xlsx ../demo-report/3-script/draft.md -o ../demo-report/3-script/check.md
 ```
 
-Requirements: Python 3.10+ with `openpyxl`, and `ffmpeg`/`ffprobe` for audio and video checks. PowerPoint is needed for the video export.
+You can also pass a `.pptx` file as the second argument. Exit 1 means a figure needs review. A match only shows that a candidate value exists somewhere in the workbook. Look for unrelated cells, rounding, sign changes, dates, stale formula caches and conversions between units. Text inside images and some chart formats can be missed. Always review the source manually.
 
-## Use
+### 2. Prepare spoken text
 
-Ask your agent:
+For English, save one plain text file per slide in `../demo-report/3-script/tts/`, starting with `slide-01.txt`. Put a sentence on each line, spelling out the intended readings. Omit directions and scene tables. Record the corresponding `slide-01.mp3` in `../demo-report/4-audio/`.
 
-- «می‌خواهم برای مجمع شرکتمان فیلم بسازم.»
-- «یک پروژه‌ی جدید فیلم مجمع ۱۴۰۵ در `D:\Majmae-1405` بساز.»
-- "Check the numbers in `2-deck/deck-v1.pptx` against the approved Excel."
+For **Persian narration only**, the helper below converts digits to Persian words and applies a pronunciation lexicon. It does not synthesize audio.
 
-## Contents
-
-| Path | Purpose |
-|---|---|
-| `SKILL.md` | Agent instructions |
-| `references/listed-company-agm.md` | AGM content rules and compliance checklist (checklist, not legal advice) |
-| `assets/project-template/` | `company.md` (company and meeting intake), `lexicon.md` (pronunciation), `PROJECT.md` (stage guide, Grok prompts, naming, PowerPoint steps), `settings.md`, `approvals.md`, `handoff-log.md` |
-| `scripts/new_project.py` | Create a project folder from the template |
-| `scripts/check_numbers.py` | Compare numbers in a `.pptx` or `.md` with an `.xlsx` |
-| `scripts/tts_prep.py` | Turn the approved script into per-slide ElevenLabs text: numbers as words, pronunciation lexicon, no slide labels |
-| `scripts/sync_plan.py` | Per-slide auto-advance and per-sentence start times from the audio, for PowerPoint animation delays |
-| `references/elevenlabs-persian.md` | Persian voice guide: model test, settings, per-slide generation, listening checklist |
-
-```bash
-python scripts/new_project.py "D:/Majmae-1405" --name "فیلم مجمع ۱۴۰۵" --year 1405
-python scripts/check_numbers.py 1-excel/majmae-1405-approved.xlsx 2-deck/deck-v1.pptx -o 2-deck/deck-v1-check.md
-python scripts/tts_prep.py 3-script/script-approved.md --lexicon lexicon.md
-python scripts/sync_plan.py .
+```sh
+python scripts/tts_prep.py ../demo-report/3-script/script-approved.md --lexicon ../demo-report/lexicon.md
 ```
+
+Use that command with a Persian project and approved Persian script. Follow the [Persian speech guide](references/elevenlabs-persian.md) and [AGM checklist](references/listed-company-agm.md) where relevant.
+
+### 3. Generate timing reports
+
+Install FFmpeg and ffprobe on your PATH for this step. Use matching two-digit slide numbers in both folders. Optional scene tables go in `3-script/script-approved.md` as shown in the project guide.
+
+```sh
+python scripts/sync_plan.py ../demo-report --language en
+```
+
+Read `4-audio/timings.md` for slide advances and `4-audio/sync.md` for sentence cues. Exit 1 means missing recordings or estimated cues. Exit 2 indicates an input or usage problem. Check that the expected slides are all present. The tool starts from text files and cannot detect a slide omitted from that list. Review pauses and table alignment by ear before export.
+
+## Use with an assistant
+
+Keep the entire folder together under a trusted skill root, or point your project guidance at its `SKILL.md`. For example, add this instruction to your active `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` with the correct local path:
+
+> For workbook-based narrated presentations, read excel-to-narrated-video/SKILL.md. Confirm the workflow language, identify the current stage and preserve approvals. Ask before sharing any material externally.
+
+For [Skill Router](https://github.com/Arian-Haddadi/skill-router), map a custom intent such as `"narrated-report": ["excel-to-narrated-video"]` to the enabled skill ID and describe the intent in project guidance. Verify discovery in your own host.
+
+## Verification
+
+Run `python -m unittest -v` with the dependency installed. The timing test skips when FFmpeg or ffprobe is unavailable. Tests use fictional workbooks and a short synthetic test tone. They do not verify external narration services, PowerPoint export or compliance with reporting obligations.
+
+[Contributing](CONTRIBUTING.md) · [Privacy and reporting](SECURITY.md)

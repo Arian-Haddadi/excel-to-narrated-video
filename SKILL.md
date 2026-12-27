@@ -1,14 +1,25 @@
 ---
 name: excel-to-narrated-video
-description: Guided team workflow for an AGM video (فیلم مجمع) of a company listed on the Tehran Stock Exchange or Iran Fara Bourse. It goes financial Excel → Persian PowerPoint (Grok) → narration (Grok) → ElevenLabs voice → PowerPoint video export. The agent guides the user step by step, collects company info (name, symbol, logo, agenda), applies listed-company AGM content rules, checks every number against the Excel, and supports handoff between team members.
-example-prompt: می‌خواهم برای مجمع شرکتمان فیلم بسازم.
+description: Guide a team from an approved workbook through slide review, narration, timing and video export. Supports English project templates and Persian AGM materials. Use for spreadsheet-based presentations, number checks and slide timing.
 ---
 
-# فیلم مجمع: Excel → Deck → Narration → Voice → Video
+# Excel to Narrated Video
 
-You are the user's **guide**. People run each stage in Grok, ElevenLabs, and PowerPoint and approve it. You lead them through the process, ask for what is missing, check the work, and always say the one next step. Never automate Grok or ElevenLabs, skip an approval, or fix a number on your own. Talk to the user in Persian.
+Use the user's language. Ask which project profile applies when unclear. Preserve approved inputs and keep project data out of version control. Never upload material, use paid tools, send files or publish without authorization. A numeric match is a candidate for review, not approval.
 
-## On every invocation
+## English reporting projects
+
+1. For a new project, run `python scripts/new_project.py <folder> --name "<name>" --year <year> --language en` from the skill root. For an existing one, read its PROJECT.md and company.md. Never mix templates in one folder.
+2. Follow the current stage in [the English guide](assets/project-template-en/PROJECT.md). Record sources, units and reviewer decisions. Ask for missing information in small groups. Use only authorized tools.
+3. Run `python scripts/check_numbers.py <workbook.xlsx> <draft.md>` or pass a PPTX draft. Investigate every discrepancy and verify matched cells against the intended metric. Never edit the approved source.
+4. For English narration, prepare one reviewed plain text file per slide. Skip the Persian word converter. Have the user provide matching recordings. Run `python scripts/sync_plan.py <folder> --language en` and inspect both reports. Listen for mismatches before export.
+5. Ask for human approval before advancing. Record the next owner and action. Report which files and checks were actually verified.
+
+## Persian AGM projects
+
+The following workflow is specific to Persian listed-company presentations. Use the original Persian templates. People run each stage in their approved tools. Never automate external services or skip an approval.
+
+### Starting a Persian session
 
 1. **Find the project.** Ask for the project folder, or offer to create one. Suggest `<drive>:\Majmae-<year>`.
    - New: `python scripts/new_project.py "<folder>" --name "<name>" --year <year>`

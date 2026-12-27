@@ -9,6 +9,7 @@ fraction, or scaled by a power of ten (unit changes, rial↔toman, همت). Unma
 for human review; nothing is changed.
 """
 import argparse
+from contextlib import closing
 import re
 import sys
 import zipfile
@@ -38,17 +39,17 @@ def parse_numbers(text):
 
 def excel_values(path):
     vals = {}
-    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
-    for ws in wb.worksheets:
-        for row in ws.iter_rows():
-            for c in row:
-                v = c.value
-                ref = f"{ws.title}!{getattr(c, 'coordinate', '?')}"
-                if isinstance(v, (int, float)) and not isinstance(v, bool):
-                    vals.setdefault(float(v), ref)
-                elif isinstance(v, str):
-                    for _, n, _ in parse_numbers(v):
-                        vals.setdefault(n, ref)
+    with closing(openpyxl.load_workbook(path, data_only=True, read_only=True)) as wb:
+        for ws in wb.worksheets:
+            for row in ws.iter_rows():
+                for c in row:
+                    v = c.value
+                    ref = f"{ws.title}!{getattr(c, 'coordinate', '?')}"
+                    if isinstance(v, (int, float)) and not isinstance(v, bool):
+                        vals.setdefault(float(v), ref)
+                    elif isinstance(v, str):
+                        for _, n, _ in parse_numbers(v):
+                            vals.setdefault(n, ref)
     return vals
 
 
@@ -68,19 +69,19 @@ def match(n, decimals, vals):
 
 def deck_texts(path):
     """Yield (location, text) for each slide's text and its charts."""
-    z = zipfile.ZipFile(path)
-    names = set(z.namelist())
-    slides = sorted((n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
-                    key=lambda n: int(re.search(r"\d+", n.rsplit("/", 1)[1]).group()))
-    for s in slides:
-        no = re.search(r"slide(\d+)", s).group(1)
-        xml = z.read(s).decode("utf-8")
-        yield f"slide {no}", " | ".join(re.findall(r"<a:t>([^<]*)</a:t>", xml))
-        rels = f"ppt/slides/_rels/slide{no}.xml.rels"
-        if rels in names:
-            for target in re.findall(r'Target="\.\./charts/(chart\d+\.xml)"', z.read(rels).decode("utf-8")):
-                cxml = z.read(f"ppt/charts/{target}").decode("utf-8")
-                yield f"slide {no} ({target})", " | ".join(re.findall(r"<c:v>([^<]*)</c:v>", cxml))
+    with zipfile.ZipFile(path) as z:
+        names = set(z.namelist())
+        slides = sorted((n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
+                        key=lambda n: int(re.search(r"\d+", n.rsplit("/", 1)[1]).group()))
+        for s in slides:
+            no = re.search(r"slide(\d+)", s).group(1)
+            xml = z.read(s).decode("utf-8")
+            yield f"slide {no}", " | ".join(re.findall(r"<a:t>([^<]*)</a:t>", xml))
+            rels = f"ppt/slides/_rels/slide{no}.xml.rels"
+            if rels in names:
+                for target in re.findall(r'Target="\.\./charts/(chart\d+\.xml)"', z.read(rels).decode("utf-8")):
+                    cxml = z.read(f"ppt/charts/{target}").decode("utf-8")
+                    yield f"slide {no} ({target})", " | ".join(re.findall(r"<c:v>([^<]*)</c:v>", cxml))
 
 
 def script_texts(path):
